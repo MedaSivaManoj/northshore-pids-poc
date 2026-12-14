@@ -6,6 +6,7 @@
 // close to the stream's current time. Anything else is treated as "no picture".
 // A missing picture never lowers an alert.
 import { sandboxPath } from './config.js';
+import { SITE_RULES } from './site-rules.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -48,7 +49,7 @@ export class CameraManager {
   request(inc) {
     const zone = inc.zones[0];
     const cam = this.zi.zones.get(zone)?.camera;
-    if (!cam) return;
+    if (!cam || SITE_RULES.UNTRUSTED_CAMERAS.includes(cam)) return;
     const q = this.queues.get(cam) || [];
     this.queues.set(cam, q);
     const cur = this.current.get(cam);

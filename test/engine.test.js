@@ -177,3 +177,61 @@ test('a person seen on camera is not erased by a later empty view', () => {
   assert.equal(inc.cause, 'person');
   assert.equal(toPayload(inc).camera.label, 'person');
 });
+
+test('site rule: a person on camera where no guard is, at night, is a break-in', () => {
+  const w = world();
+  w.weather(0);
+  w.alarmA(10, 5, 45);
+  const [inc] = w.all();
+  w.engine.applyCamera(inc.id, { id: 'C2', verdict: 'person', conf: 0.75 });
+  assert.equal(inc.classification, 'intrusion');
+  assert.equal(inc.cause, 'person');
+});
+
+test('a faint or guard-explained sighting is not called a break-in', () => {
+  const w = world();
+  w.weather(0);
+  w.alarmA(10, 5, 45);
+  w.engine.applyCamera(w.all()[0].id, { id: 'C2', verdict: 'person', conf: 0.5 });
+  assert.notEqual(w.all()[0].classification, 'intrusion');
+  w.guard(100, 7);
+  w.alarmA(101, 7, 45);
+  const inc = w.all()[1];
+  w.engine.applyCamera(inc.id, { id: 'C3', verdict: 'person', conf: 0.9 });
+  assert.equal(inc.classification, 'nuisance');
+});
+
+test('site rule: a zone switched off at night is raised, and a person seen there is a break-in', () => {
+  const w = world();
+  const asked = [];
+  w.engine.on('needCamera', (i) => asked.push(i.zones[0]));
+  for (let s = 0; s <= 200; s += 10) w.beatA(s, { 3: 'DISABLED' });
+  const [inc] = w.all();
+  assert.equal(inc.classification, 'sensor_fault');
+  assert.deepEqual(inc.zones, ['Z03']);
+  assert.equal(toPayload(inc).alarm_ids.length, 2);
+  assert.ok(asked.length >= 3, 'the camera keeps looking while the zone is off');
+  w.engine.applyCamera(inc.id, { id: 'C2', verdict: 'person', conf: 0.8 });
+  assert.equal(inc.classification, 'intrusion');
+});
+
+test('camera 4 is not trusted: an empty view from it cannot colour a break-in in zones 10-13', () => {
+  const w = world();
+  w.weather(0);
+  const asked = [];
+  w.engine.on('needCamera', (i) => asked.push(i.zones[0]));
+  burst(w, w.alarmA, 12, [78, 84, 80]);
+  assert.equal(w.all()[0].classification, 'intrusion');
+  assert.deepEqual(asked, []);
+  assert.match(w.all()[0].why, /no camera here can be relied on/);
+});
+
+test('a camera answer that arrives late is still judged against the alarms that raised it', () => {
+  const w = world();
+  w.weather(0);
+  burst(w, w.alarmA, 5, [78, 84, 80]);
+  w.beatA(120);
+  const [inc] = w.all();
+  w.engine.applyCamera(inc.id, { id: 'C2', verdict: 'person', conf: 0.5 });
+  assert.equal(inc.cause, 'person');
+});

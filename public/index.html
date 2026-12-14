@@ -89,7 +89,8 @@ function card(i, guards) {
   const camId = site?.zones.find((x) => x.name === i.zones[0])?.camera;
   const near = guards.slice().sort((a, b) => dist(a.zone, i.zones[0]) - dist(b.zone, i.zones[0]))[0];
   const radio = near ? `Radio ${near.tag} (near zone ${zoneNo(near.zone)})` : 'Radio the patrol or a gate guard';
-  const look = camId ? `Look at camera ${camId}.` : 'No camera sees this zone.';
+  const broken = site?.cameras.find((c) => c.id === camId)?.untrusted;
+  const look = !camId ? 'No camera sees this zone.' : broken ? `Do not trust camera ${camId}: it was knocked in the storm.` : `Look at camera ${camId}.`;
   let title, action;
   if (i.classification === 'intrusion') {
     title = i.cause === 'person' ? 'INTRUDER' : 'POSSIBLE BREAK-IN';
@@ -99,7 +100,8 @@ function card(i, guards) {
     action = `${radio} to watch this stretch until the fault clears.`;
   } else {
     title = 'CHECK';
-    action = `${look} If unsure, ${radio.charAt(0).toLowerCase() + radio.slice(1)}.`;
+    const ask = radio.charAt(0).toLowerCase() + radio.slice(1);
+    action = camId && !broken ? `${look} If unsure, ${ask}.` : `${look} ${radio} to go and look.`;
   }
   const cam = i.cam && i.cam.verdict !== 'unknown' ? `Camera ${i.cam.id} saw: ${i.cam.verdict === 'none' ? 'nothing' : i.cam.verdict}. ` : '';
   return `<article class="card ${i.classification}">
@@ -138,7 +140,7 @@ function drawSite() {
     const ly = vertical ? my + 4 : my + (my < midY ? -16 : 26);
     s += `<line class="z" id="${z.name}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/><text x="${lx}" y="${ly}">${zoneNo(z.name)}</text>`;
   }
-  for (const c of site.cameras) { const [x, y] = project(c.at); s += `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" fill="#cfd8e3"/><text x="${x}" y="${y + 22}">${c.id}</text>`; }
+  for (const c of site.cameras) { const [x, y] = project(c.at); s += `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" fill="#cfd8e3"/><text x="${x}" y="${y + 22}">${c.id}${c.untrusted ? ' (broken)' : ''}</text>`; }
   for (const g of site.gates) { const [x, y] = project(g.at); s += `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#eef2f7" stroke-width="3"/><text x="${x + 10}" y="${y + 30}">${esc(g.name)}</text>`; }
   s += '<g id="guards"></g>';
   $('map').innerHTML = s;

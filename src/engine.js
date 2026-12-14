@@ -3,6 +3,7 @@
 import { EventEmitter } from 'node:events';
 import { normalize, zoneDistance, zoneNumber } from './normalize.js';
 import { decide, RULES } from './rules.js';
+import { SITE_RULES, isNight } from './site-rules.js';
 
 const S = 1000;
 const GAP_MS = 20 * S;            // alarms in one zone closer than this belong together
@@ -11,6 +12,7 @@ const GUARD_FRESH_MS = 90 * S;    // a tag reading this recent counts as "guard 
 const WX_FRESH_MS = 3 * 60 * S;
 const RESOLVE_MS = 8 * 60 * S;    // a quiet incident leaves the operator's list after this
 const FAULT_CONFIRM = 2;          // consecutive bad heartbeats before we call a sensor fault
+const RECHECK_OFF_ZONE_MS = 60 * S; // look again at a switched-off zone this often
 const CTRL_SILENT_MS = 45 * S;    // a controller silent this long (while the stream is alive) is down
 
 const STAFF_TAG = /^(G|S)-\d+/i;
@@ -75,15 +77,20 @@ export class Engine extends EventEmitter {
       if (!h) h = { state: 'OK', bad: 0, inc: null };
       this.zoneHealth.set(zone, h);
       h.state = state;
-      if (state === 'FAULT') {
+      // Site rule: no zone should be switched off at night.
+      const offAtNight = state === 'DISABLED' && isNight(e.t);
+      if (state === 'FAULT' || offAtNight) {
         h.bad++;
-        if (h.bad >= FAULT_CONFIRM && !h.inc) h.inc = this.openFault(zone, e);
-        else if (h.inc) { h.inc.updated = e.t; h.inc.heartbeats.push(e.id); this.touch(h.inc, false); }
+        if (h.bad === 1) h.firstId = e.id;
+        if (h.bad >= FAULT_CONFIRM && !h.inc) h.inc = this.openFault(zone, e, h.firstId, offAtNight);
+        else if (h.inc && offAtNight && e.t - h.inc.lastAlarmT >= RECHECK_OFF_ZONE_MS) this.watchOffZone(h.inc, e.t);
       } else {
         if (h.inc) {
-          h.inc.summary = `Zone ${zone} sensor fault, recovered ${hhmm(e.t)}`;
-          h.inc.resolved = true; h.inc.updated = e.t;
-          this.emit('incident', h.inc);
+          if (h.inc.classification === 'sensor_fault') {
+            h.inc.summary = `Zone ${zone} ${h.inc.off ? 'switched back on' : 'sensor fault, recovered'} ${hhmm(e.t)}`;
+            h.inc.resolved = true; h.inc.updated = e.t;
+            this.emit('incident', h.inc);
+          }
           h.inc = null;
         }
         h.bad = 0;
@@ -91,16 +98,29 @@ export class Engine extends EventEmitter {
     }
   }
 
-  openFault(zone, e) {
+  // The incident lists the heartbeats that first showed the problem, not every one
+  // after them: a zone off for hours must not re-post thousands of ids.
+  openFault(zone, e, firstId, off) {
     const inc = this.newIncident({ t: e.t, kind: 'fault' });
     inc.classification = 'sensor_fault';
     inc.cause = 'unknown';
     inc.zones = [zone];
-    inc.heartbeats = [e.id];
-    inc.why = 'The zone stopped answering the controller. The fence is not protected here';
-    inc.summary = `Zone ${zone} sensor not responding since ${hhmm(e.t)}`;
+    inc.heartbeats = [...new Set([firstId, e.id])];
+    inc.off = off;
+    inc.why = off
+      ? 'The zone is switched off at night, when nobody should be working there. Check who switched it off'
+      : 'The zone stopped answering the controller. The fence is not protected here';
+    inc.summary = off
+      ? `Zone ${zone} switched off since ${hhmm(e.t)} (night): fence not protected`
+      : `Zone ${zone} sensor not responding since ${hhmm(e.t)}`;
     this.emit('incident', inc);
+    if (off) this.watchOffZone(inc, e.t); // no alarms will come from it, so look
     return inc;
+  }
+
+  watchOffZone(inc, t) {
+    inc.lastAlarmT = t;
+    this.emit('needCamera', inc);
   }
 
   onAlarm(a) {
@@ -131,12 +151,16 @@ export class Engine extends EventEmitter {
   features(inc) {
     const zone = inc.zones[0];
     const info = this.zi.zones.get(zone);
-    const win = (this.recent.get(zone) || []).filter((x) => this.now - x.t <= RULES.BURST_WINDOW_S * S);
+    const at = inc.alarms.length ? inc.lastAlarmT : this.now;
+    const inWindow = (x) => x.t <= at && at - x.t <= RULES.BURST_WINDOW_S * S;
+    let win = (this.recent.get(zone) || []).filter(inWindow);
+    if (!win.length) win = inc.alarms.filter(inWindow);
     const levels = win.map((x) => x.level);
     const wx = this.weather && this.now - this.weather.t <= WX_FRESH_MS ? this.weather : null;
     return {
       zone,
-      hasCamera: !!(info && info.camera),
+      hasCamera: !!(info && info.camera) && !SITE_RULES.UNTRUSTED_CAMERAS.includes(info.camera),
+      night: isNight(at),
       protectedZone: RULES.PROTECTED_ZONES.includes(zone),
       seaFacing: this.zi.seaZones.has(zone),
       treeLine: this.zi.treeZones.has(zone),
@@ -145,14 +169,14 @@ export class Engine extends EventEmitter {
       max: levels.length ? Math.max(...levels) : 0,
       windy: !!wx && (wx.gust >= RULES.WIND_GUST_KMH || wx.wind >= RULES.WIND_AVG_KMH),
       rainy: !!wx && wx.rain >= RULES.RAIN_MM_H,
-      guardNear: this.guardNear(zone),
+      guardNear: this.guardNear(zone, at),
       cam: inc.cam || { verdict: 'unknown', conf: 0 },
     };
   }
 
-  guardNear(zone) {
+  guardNear(zone, at = this.now) {
     for (const g of this.guards.values()) {
-      if (this.now - g.t <= GUARD_FRESH_MS && zoneDistance(g.zone, zone) <= 1) return true;
+      if (Math.abs(at - g.t) <= GUARD_FRESH_MS && zoneDistance(g.zone, zone) <= 1) return true;
     }
     return false;
   }
@@ -219,7 +243,18 @@ export class Engine extends EventEmitter {
     // Once a person has been seen, a later empty view does not erase that: people move.
     if (inc.cam?.verdict === 'person' && reading.verdict !== 'person') return;
     inc.cam = reading;
-    if (inc.kind === 'alarm') this.evaluate(inc);
+    if (inc.kind === 'alarm') return this.evaluate(inc);
+    // Someone on camera at a switched-off zone: no alarm can come, so this is it.
+    const seen = (reading.verdict === 'person' || reading.verdict === 'vehicle') && reading.conf >= RULES.CAMERA_INTRUDER_CONF;
+    if (inc.off && seen && !this.guardNear(inc.zones[0])) {
+      inc.classification = 'intrusion';
+      inc.cause = reading.verdict === 'person' ? 'person' : 'unknown';
+      inc.why = `The zone is switched off and the camera sees a ${reading.verdict} there`;
+      inc.summary = `Intrusion at zone ${inc.zones[0]}: ${inc.why}`;
+      inc.updated = this.now;
+      inc.resolved = false;
+      this.touch(inc, true);
+    }
   }
 
   // ---- bookkeeping -------------------------------------------------------

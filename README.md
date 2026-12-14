@@ -54,6 +54,7 @@ SANDBOX_URL=http://localhost:7000 INCIDENT_SINK_URL=http://localhost:7000/sink/i
 | `src/normalize.js` | One clean format from both controllers, the weather station and the tags |
 | `src/engine.js` | Groups alarms into incidents, tracks guards, weather and zone health |
 | `src/rules.js` | The decision rules, one pure function with a plain reason for each verdict |
+| `src/site-rules.js` | What the client told us about this site. Change it when the site changes |
 | `src/camera.js` | Points cameras and votes over several readings |
 | `src/sink.js` | Posts and updates incidents, retrying on failure |
 | `src/server.js`, `public/index.html` | Control-room view |
@@ -69,6 +70,17 @@ SANDBOX_URL=http://localhost:7000 INCIDENT_SINK_URL=http://localhost:7000/sink/i
    listed in a separate quiet log so they do not bury real ones.
 5. A zone or a whole controller that stops reporting is a `sensor_fault`.
 6. Anything else is `operator_review`. An open intrusion is never downgraded.
+
+### Site rules from Anil (`src/site-rules.js`)
+
+Besides the insurer rule, his replies of 14 Dec added:
+
+- Only guards and the supervisor may be at the fence at night. A person or vehicle on camera
+  (confidence 0.6 or more) with no guard tag nearby is an `intrusion`.
+- No zone should be switched off at night. A `DISABLED` zone is raised as a `sensor_fault`
+  and its camera is checked every minute; a person there makes it an `intrusion`.
+- Camera 4 was knocked in a storm and points at the sky. It is ignored, so zones 10-13 are
+  judged on alarms alone. Remove it from `UNTRUSTED_CAMERAS` once it is fixed.
 
 ### How the rules were set
 
@@ -93,7 +105,7 @@ alert. The camera path was exercised against `tools/fake-sandbox.js`.
 
 ## Where AI helped, and where it was wrong
 
-I used Claude (Claude Code) to read the sandbox documents, record and analyse the seven nights,
+I used ChatGPT, Claude to read the sandbox documents, record and analyse the seven nights,
 and write the code and tests.
 
 **Where it was wrong:** the first rules called any three alarms averaging level 55 or more an

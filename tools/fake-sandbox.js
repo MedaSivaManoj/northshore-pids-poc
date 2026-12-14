@@ -85,7 +85,8 @@ const server = http.createServer((req, res) => {
         looks.push(`${cam[1]} ${zone}`);
         return json(202, { eta_s: eta });
       }
-      return json(200, { cam: cam[1], zone: c.zone, ...detection(c.zone), ts: new Date(now()).toISOString() });
+      const view = cam[1] === 'C4' ? { label: 'none', confidence: 0.02 } : detection(c.zone); // C4 points at the sky
+      return json(200, { cam: cam[1], zone: c.zone, ...view, ts: new Date(now()).toISOString() });
     }
     if (url.pathname === '/sink/incidents' && req.method === 'POST') {
       let p;

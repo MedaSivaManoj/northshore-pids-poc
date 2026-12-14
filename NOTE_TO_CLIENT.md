@@ -4,7 +4,7 @@ To: Anil Rao, Head of Security, Northshore Chemicals
 
 Anil,
 
-**What it does.** It reads your alarms, weather and guard tags as they arrive and sorts them for the night operator. **Act on these** shows break-ins, faults and alarms to check, with the zone and who to radio. A separate **tank farm log** lists every alarm in zones 19 to 23, as your insurer requires. Everything else is recorded but kept off the screen.
+**What it does.** It reads your alarms, weather and guard tags as they arrive and sorts them for the night operator. **Act on these** shows break-ins, faults and alarms to check, with the zone and who to radio. A separate **tank farm log** lists every alarm in zones 19 to 23, as your insurer requires. Everything else is recorded but kept off the screen. Following what you told me, it also raises any zone switched off at night, and treats a person on camera, with no guard there, as a break-in.
 
 **How it did on 1 to 7 December** (1,150 alarms):
 
@@ -19,12 +19,14 @@ Anil,
 **Risks**
 
 - **It can miss a careful intruder.** A break-in is recognised by three or more strong alarms in one zone. One who sets off only one or two alarms may show only as "check", or not at all, especially in wind or rain, beside a guard, or where the monkeys are (zones 14 to 17).
-- **The camera check is unproven.** In my testing your cameras never arrived at the zone asked for. The check works only against my own stand-in, built from the camera guide. Zone 9 has no camera.
+- **The camera check is unproven.** In my testing your cameras never arrived at the zone asked for. The check works only against my own stand-in, built from the camera guide.
+- **Zones 9 to 13 have no usable camera.** Zone 9 has none, and the app ignores camera 4 while it points at the sky. The 7 December intruder was at zone 12.
 - **The east fence is undocumented.** I worked out its messages from what it sent. A change by that contractor could stop it being read.
 - **Keep your alarm panel and monitors running** alongside this until it has earned trust.
 
-**Two things to do now, whatever you decide**
+**Three things to do now, whatever you decide**
 
+- Get someone up the pole to fix camera 4. Then tell us, so the app can use it again.
 - The clock on your main alarm controller is about 3 minutes slow. That will confuse any investigation.
 - Ask your insurer about zones 24 to 26. The 3 December cut was at zone 24, just outside the stretch they named.
 

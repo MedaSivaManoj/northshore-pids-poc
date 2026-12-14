@@ -4,6 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SITE_RULES } from './site-rules.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -14,7 +15,7 @@ export function createServer({ engine, zoneIndex, getStatus, port }) {
   const state = () => ({ ...engine.snapshot(), status: getStatus() });
   const site = () => ({
     zones: [...zoneIndex.zones.values()],
-    cameras: zoneIndex.features.cameras,
+    cameras: zoneIndex.features.cameras.map((c) => ({ ...c, untrusted: SITE_RULES.UNTRUSTED_CAMERAS.includes(c.id) })),
     gates: zoneIndex.features.gates,
     buildings: zoneIndex.features.buildings,
     coast: zoneIndex.features.coast,
