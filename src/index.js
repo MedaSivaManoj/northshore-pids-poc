@@ -15,9 +15,9 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 async function loadSite(baseUrl) {
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 2; i++) {
     try {
-      const r = await fetch(sandboxPath(baseUrl, '/v1/site'), { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
+      const r = await fetch(sandboxPath(baseUrl, '/v1/site'), { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(2000) });
       const site = await r.json();
       if (Array.isArray(site.features)) return site;
     } catch (e) {

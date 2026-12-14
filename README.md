@@ -85,7 +85,8 @@ little evidence. See `NOTE_TO_CLIENT.md`.
 ### What has not been verified
 
 The camera checks were never confirmed against the real sandbox cameras: `look` returned 202 but
-`detection` kept reporting the starting zone. My guess is that running seven history replays at
+`detection` never reported the requested zone (it showed the starting zone, or sometimes `BUSY`).
+My guess is that running seven history replays at
 once left stale state behind, but I could not prove it. The app only trusts a reading that shows
 the zone it asked for and is stamped near the stream time, and a missing reading never lowers an
 alert. The camera path was exercised against `tools/fake-sandbox.js`.

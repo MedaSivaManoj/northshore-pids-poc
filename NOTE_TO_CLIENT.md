@@ -14,12 +14,12 @@ Anil,
 
 **Read those figures with care.** I built the rules on those same seven nights, and they held only two break-ins. They will not be this good on new nights.
 
-**What is real and what is not.** All the feeds and cameras so far are simulated. Nothing is connected to your site. "Dealt with" only clears the screen: it does not call anyone or keep a record of who pressed it.
+**What is real and what is not.** All the feeds and cameras so far are simulated. Nothing is connected to your site. "Dealt with" only clears the screen: it does not call anyone or record who pressed it. The app keeps nothing on disk. After a restart the screen, including the tank farm log, starts empty, and alarms sent while it was off are not recovered.
 
 **Risks**
 
 - **It can miss a careful intruder.** A break-in is recognised by three or more strong alarms in one zone. One who sets off only one or two alarms may show only as "check", or not at all, especially in wind or rain, beside a guard, or where the monkeys are (zones 14 to 17).
-- **The camera check is unproven.** In my testing the cameras did not turn when asked. It works against my own copy built from the camera guide. Zone 9 has no camera.
+- **The camera check is unproven.** In my testing your cameras never arrived at the zone asked for. The check works only against my own stand-in, built from the camera guide. Zone 9 has no camera.
 - **The east fence is undocumented.** I worked out its messages from what it sent. A change by that contractor could stop it being read.
 - **Keep your alarm panel and monitors running** alongside this until it has earned trust.
 
