@@ -1,0 +1,10 @@
+services:
+  fence-watch:
+    build: .
+    environment:
+      SANDBOX_URL: ${SANDBOX_URL:?set SANDBOX_URL}
+      INCIDENT_SINK_URL: ${INCIDENT_SINK_URL:?set INCIDENT_SINK_URL}
+      PORT: ${PORT:-8080}
+    ports:
+      - "${PORT:-8080}:${PORT:-8080}"
+    restart: unless-stopped

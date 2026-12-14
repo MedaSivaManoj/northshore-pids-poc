@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plant 2 fence watch</title>
+<style>
+  :root { --bg:#10141a; --panel:#1a212b; --text:#eef2f7; --mute:#93a1b3; --red:#e5383b; --amber:#f4a100; --blue:#4ea8de; --green:#3fa34d; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, "Segoe UI", sans-serif; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; gap: 24px; align-items: center; padding: 10px 18px; background: var(--panel); }
+  header h1 { font-size: 18px; flex: 1; }
+  #clock { font-size: 24px; font-variant-numeric: tabular-nums; }
+  #link.bad { color: var(--red); font-weight: 700; }
+  button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #435064; background: #252e3b; color: var(--text); cursor: pointer; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 38%) 1fr; gap: 12px; padding: 12px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } body { height: auto; } }
+  section { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+  #act { flex: 3; min-height: 160px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--panel); border-left: 10px solid var(--amber); border-radius: 8px; padding: 12px 14px; }
+  .card.intrusion { border-color: var(--red); background: #2c171a; animation: pulse 1.2s ease-in-out 4; }
+  .card.sensor_fault { border-color: var(--blue); }
+  @keyframes pulse { 50% { background: #5a1d20; } }
+  .card h3 { font-size: 22px; }
+  .card .do { font-size: 17px; font-weight: 600; margin: 4px 0; }
+  .card .why { color: var(--mute); font-size: 14px; }
+  .card footer { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; color: var(--mute); font-size: 13px; }
+  .calm { color: var(--green); font-size: 20px; padding: 18px; background: var(--panel); border-radius: 8px; }
+  #log { flex: 1; min-height: 100px; overflow: auto; background: var(--panel); border-radius: 8px; padding: 6px 12px; font-size: 13px; color: var(--mute); }
+  #log div { padding: 3px 0; border-bottom: 1px solid #273040; }
+  #map { flex: 1; min-height: 360px; background: var(--panel); border-radius: 8px; width: 100%; }
+  #counts { color: var(--mute); font-size: 14px; }
+  .z { stroke: var(--green); stroke-width: 7; stroke-linecap: butt; }
+  .z.review { stroke: var(--amber); stroke-width: 13; }
+  .z.intrusion { stroke: var(--red); stroke-width: 18; animation: blink .8s steps(2) infinite; }
+  .z.fault { stroke: var(--blue); stroke-width: 13; stroke-dasharray: 8 5; }
+  .z.disabled { stroke: #667; stroke-dasharray: 4 6; }
+  @keyframes blink { 50% { opacity: .35; } }
+  svg text { fill: var(--mute); font: 12px system-ui, sans-serif; text-anchor: middle; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Northshore Plant 2 &middot; Fence watch</h1>
+  <span id="link">Connecting&hellip;</span>
+  <button id="sound">Turn sound on</button>
+  <span id="clock">--:--:--</span>
+</header>
+<main>
+  <section>
+    <h2>Act on these</h2>
+    <div id="act"></div>
+    <h2>Tank farm log, zones 19&ndash;23 (insurer: every alarm is listed)</h2>
+    <div id="log"></div>
+  </section>
+  <section>
+    <svg id="map" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of the fence"></svg>
+    <div id="counts"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clockTime = (t) => t ? new Date(t + 5.5 * 3600e3).toISOString().slice(11, 19) : '--:--:--';
+const zoneNo = (z) => Number(z.slice(1));
+const dist = (a, b) => { const d = Math.abs(zoneNo(a) - zoneNo(b)); return Math.min(d, 32 - d); };
+let site = null, seenIntrusions = new Set(), audio = null;
+
+$('sound').onclick = () => { audio = audio || new AudioContext(); $('sound').textContent = 'Sound is on'; beep(1); };
+function beep(times) {
+  if (!audio) return;
+  for (let i = 0; i < times; i++) {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 880; g.gain.value = 0.15;
+    o.connect(g).connect(audio.destination);
+    o.start(audio.currentTime + i * 0.35); o.stop(audio.currentTime + i * 0.35 + 0.2);
+  }
+}
+
+function placeName(z) {
+  const info = site && site.zones.find((x) => x.name === z);
+  return info ? info.side.replace(/ \(.*\)/, '') + ' fence' : '';
+}
+
+function card(i, guards) {
+  const zones = i.zones.length > 2 ? `Zones ${i.zones[0]}–${i.zones[i.zones.length - 1]}` : `Zone ${zoneNo(i.zones[0])}`;
+  const where = `${zones}, ${placeName(i.zones[0])}`;
+  const camId = site?.zones.find((x) => x.name === i.zones[0])?.camera;
+  const near = guards.slice().sort((a, b) => dist(a.zone, i.zones[0]) - dist(b.zone, i.zones[0]))[0];
+  const radio = near ? `Radio ${near.tag} (near zone ${zoneNo(near.zone)})` : 'Radio the patrol or a gate guard';
+  const look = camId ? `Look at camera ${camId}.` : 'No camera sees this zone.';
+  let title, action;
+  if (i.classification === 'intrusion') {
+    title = i.cause === 'person' ? 'INTRUDER' : 'POSSIBLE BREAK-IN';
+    action = `${radio} to ${zones.toLowerCase()} now. Call the shift supervisor.`;
+  } else if (i.classification === 'sensor_fault') {
+    title = 'FENCE NOT WATCHING';
+    action = `${radio} to watch this stretch until the fault clears.`;
+  } else {
+    title = 'CHECK';
+    action = `${look} If unsure, ${radio.charAt(0).toLowerCase() + radio.slice(1)}.`;
+  }
+  const cam = i.cam && i.cam.verdict !== 'unknown' ? `Camera ${i.cam.id} saw: ${i.cam.verdict === 'none' ? 'nothing' : i.cam.verdict}. ` : '';
+  return `<article class="card ${i.classification}">
+    <h3>${title} &middot; ${esc(where)}</h3>
+    <div class="do">${esc(action)}</div>
+    <div class="why">${esc(cam + i.why)}.</div>
+    <footer><span>${clockTime(i.opened)} &middot; ${i.alarms} alarm${i.alarms === 1 ? '' : 's'}</span><button data-ack="${i.id}">Dealt with</button></footer>
+  </article>`;
+}
+
+const NS = 'http://www.w3.org/2000/svg';
+let project = null;
+function drawSite() {
+  const pts = site.zones.flatMap((z) => z.coords);
+  const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
+  const minX = Math.min(...lons), maxX = Math.max(...lons), minY = Math.min(...lats), maxY = Math.max(...lats);
+  const k = 1000 / (maxX - minX), kx = Math.cos(minY * Math.PI / 180);
+  project = ([x, y]) => [(x - minX) * k * kx, (maxY - y) * k];
+  const W = (maxX - minX) * k * kx, H = (maxY - minY) * k;
+  $('map').setAttribute('viewBox', `-60 -120 ${W + 120} ${H + 180}`);
+  const poly = (ring) => ring.map((p) => project(p).join(',')).join(' ');
+  let s = '';
+  if (site.coast) s += `<polyline points="${poly(site.coast)}" fill="none" stroke="#2b6f97" stroke-width="5"/><text x="${W / 2}" y="${project(site.coast[0])[1] - 12}">Gulf shore (north)</text>`;
+  if (site.treeLine) s += `<polygon points="${poly(site.treeLine)}" fill="#24552c"/>`;
+  for (const b of site.buildings) {
+    const c = b.ring.slice(0, -1).map(project);
+    const cx = c.reduce((a, p) => a + p[0], 0) / c.length, cy = c.reduce((a, p) => a + p[1], 0) / c.length;
+    s += `<polygon points="${poly(b.ring)}" fill="#2a3442"/><text x="${cx}" y="${cy + 4}">${esc(b.name)}</text>`;
+  }
+  const mid = (W / 2), midY = (H / 2);
+  for (const z of site.zones) {
+    const [a, b] = z.coords.map(project);
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    const vertical = Math.abs(a[0] - b[0]) < Math.abs(a[1] - b[1]);
+    const lx = vertical ? mx + (mx < mid ? -26 : 26) : mx;
+    const ly = vertical ? my + 4 : my + (my < midY ? -16 : 26);
+    s += `<line class="z" id="${z.name}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/><text x="${lx}" y="${ly}">${zoneNo(z.name)}</text>`;
+  }
+  for (const c of site.cameras) { const [x, y] = project(c.at); s += `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" fill="#cfd8e3"/><text x="${x}" y="${y + 22}">${c.id}</text>`; }
+  for (const g of site.gates) { const [x, y] = project(g.at); s += `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#eef2f7" stroke-width="3"/><text x="${x + 10}" y="${y + 30}">${esc(g.name)}</text>`; }
+  s += '<g id="guards"></g>';
+  $('map').innerHTML = s;
+}
+
+function render(st) {
+  $('clock').textContent = clockTime(st.now);
+  const up = st.status.connected;
+  $('link').textContent = up ? 'Live' : 'NO SIGNAL FROM SITE. Watch the cameras and panel';
+  $('link').className = up ? '' : 'bad';
+
+  const act = st.visible.filter((i) => !i.forced || i.classification === 'intrusion');
+  const log = st.visible.filter((i) => i.forced && i.classification !== 'intrusion').sort((a, b) => b.updated - a.updated);
+  $('act').innerHTML = act.length ? act.map((i) => card(i, st.guards)).join('') : '<div class="calm">Nothing needs you right now.</div>';
+  $('log').innerHTML = log.length
+    ? log.map((i) => `<div>${clockTime(i.updated)} &middot; zone ${zoneNo(i.zones[0])} &middot; ${i.alarms} alarm${i.alarms === 1 ? '' : 's'} &middot; ${esc(i.why.replace(/\. Shown because.*$/, ''))}</div>`).join('')
+    : '<div>No alarms in this stretch.</div>';
+  $('counts').textContent = `Set aside as noise, weather, animals or our own guards: ${st.counts.nuisance}. Green = quiet, amber = check, red = break-in, dashed blue = sensor fault.`;
+
+  for (const i of st.visible) if (i.classification === 'intrusion' && !seenIntrusions.has(i.id)) { seenIntrusions.add(i.id); beep(4); }
+
+  if (!project) return;
+  for (const [z, v] of Object.entries(st.zones)) { const el = document.getElementById(z); if (el) el.setAttribute('class', `z ${v.state}`); }
+  const g = document.getElementById('guards');
+  g.innerHTML = st.guards.map((gd) => {
+    const z = site.zones.find((x) => x.name === gd.zone);
+    const [a, b] = z.coords.map(project);
+    const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+    return `<circle cx="${x}" cy="${y}" r="9" fill="#fff"/><text x="${x}" y="${y + 4}" style="fill:#000;font-size:10px">${esc(gd.tag.replace('-0', ''))}</text>`;
+  }).join('');
+}
+
+$('act').addEventListener('click', (e) => {
+  const id = e.target.dataset.ack;
+  if (id) fetch(`/api/ack/${id}`, { method: 'POST' }).then(() => e.target.closest('.card').remove());
+});
+
+(async () => {
+  site = await (await fetch('/api/site')).json();
+  drawSite();
+  const es = new EventSource('/events');
+  es.onmessage = (e) => render(JSON.parse(e.data));
+  es.onerror = () => { $('link').textContent = 'Screen lost contact with the server'; $('link').className = 'bad'; };
+})();
+</script>
+</body>
+</html>
