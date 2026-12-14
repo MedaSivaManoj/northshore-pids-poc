@@ -93,7 +93,7 @@ function card(i, guards) {
   let title, action;
   if (i.classification === 'intrusion') {
     title = i.cause === 'person' ? 'INTRUDER' : 'POSSIBLE BREAK-IN';
-    action = `${radio} to ${zones.toLowerCase()} now. Call the shift supervisor.`;
+    action = `${radio} to ${zones.toLowerCase()} now. Call the shift supervisor, Anil Rao and the police.`;
   } else if (i.classification === 'sensor_fault') {
     title = 'FENCE NOT WATCHING';
     action = `${radio} to watch this stretch until the fault clears.`;
@@ -151,12 +151,13 @@ function render(st) {
   $('link').className = up ? '' : 'bad';
 
   const act = st.visible.filter((i) => !i.forced || i.classification === 'intrusion');
-  const log = st.visible.filter((i) => i.forced && i.classification !== 'intrusion').sort((a, b) => b.updated - a.updated);
+  const onCards = new Set(act.map((i) => i.id));
+  const log = st.tankLog.filter((i) => !onCards.has(i.id));
   $('act').innerHTML = act.length ? act.map((i) => card(i, st.guards)).join('') : '<div class="calm">Nothing needs you right now.</div>';
   $('log').innerHTML = log.length
     ? log.map((i) => `<div>${clockTime(i.updated)} &middot; zone ${zoneNo(i.zones[0])} &middot; ${i.alarms} alarm${i.alarms === 1 ? '' : 's'} &middot; ${esc(i.why.replace(/\. Shown because.*$/, ''))}</div>`).join('')
     : '<div>No alarms in this stretch.</div>';
-  $('counts').textContent = `Set aside as noise, weather, animals or our own guards: ${st.counts.nuisance}. Green = quiet, amber = check, red = break-in, dashed blue = sensor fault.`;
+  $('counts').textContent = `Set aside as noise, weather, animals or our own guards: ${st.counts.nuisance}. Green = quiet, amber = check, red = break-in, dashed blue = sensor fault, dashed grey = switched off for maintenance.`;
 
   for (const i of st.visible) if (i.classification === 'intrusion' && !seenIntrusions.has(i.id)) { seenIntrusions.add(i.id); beep(4); }
 

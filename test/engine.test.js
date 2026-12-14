@@ -146,3 +146,23 @@ test('timestamps in posted incidents are IST with offset', () => {
   w.alarmA(0, 5, 20);
   assert.equal(toPayload(w.all()[0]).opened_at, '2026-12-05T01:00:00+05:30');
 });
+
+test('insurer rule: tank-farm alarms stay listed all night, even after quiet or acknowledgement', () => {
+  const w = world();
+  w.weather(0);
+  w.alarmB(10, 'E-02', 0.2);
+  w.all()[0].acked = true;
+  for (let s = 20; s <= 3600; s += 10) w.beatA(s);
+  const snap = w.engine.snapshot();
+  assert.equal(snap.tankLog.length, 1);
+  assert.deepEqual(snap.tankLog[0].zones, ['Z20']);
+});
+
+test('a new alarm brings an acknowledged item back to the screen', () => {
+  const w = world();
+  w.weather(0);
+  w.alarmA(10, 5, 80);
+  w.all()[0].acked = true;
+  w.alarmA(17, 5, 84);
+  assert.equal(w.engine.snapshot().visible.length, 1);
+});

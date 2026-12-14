@@ -1,6 +1,6 @@
 // Connection to the integration gateway's live stream.
 //
-// The sandbox drops a WebSocket after about 45 s, and a reconnect resumes at
+// In testing, connections closed after about 45 s, and a reconnect resumes at
 // "now": anything sent while we were away is gone. At 10x speed even half a
 // second is five seconds of the night. So we open the next connection BEFORE
 // the old one is cut and keep both for a moment. The engine ignores the

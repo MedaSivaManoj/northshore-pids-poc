@@ -288,7 +288,12 @@ export class Engine extends EventEmitter {
     const guards = [...this.guards]
       .filter(([, g]) => this.now - g.t <= GUARD_FRESH_MS)
       .map(([tag, g]) => ({ tag, zone: g.zone }));
-    return { now: this.now, counts, visible: visible.map(publicIncident), zones, guards, stats: this.stats };
+    // Insurer rule: what happened in zones 19-23 stays listed all night. It does not
+    // fade after a few quiet minutes like other "check" items.
+    const tankLog = [...this.incidents.values()]
+      .filter((i) => i.kind === 'alarm' && i.classification !== 'nuisance' && RULES.PROTECTED_ZONES.includes(i.zones[0]))
+      .sort((a, b) => b.updated - a.updated);
+    return { now: this.now, counts, visible: visible.map(publicIncident), tankLog: tankLog.map(publicIncident), zones, guards, stats: this.stats };
   }
 }
 

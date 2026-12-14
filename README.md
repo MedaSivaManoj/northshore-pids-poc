@@ -50,7 +50,7 @@ SANDBOX_URL=http://localhost:7000 INCIDENT_SINK_URL=http://localhost:7000/sink/i
 
 | File | Job |
 | --- | --- |
-| `src/gateway.js` | Live stream. Overlaps connections so nothing is lost when the server cuts one |
+| `src/gateway.js` | Live stream. Overlaps connections so nothing is lost when one closes |
 | `src/normalize.js` | One clean format from both controllers, the weather station and the tags |
 | `src/engine.js` | Groups alarms into incidents, tracks guards, weather and zone health |
 | `src/rules.js` | The decision rules, one pure function with a plain reason for each verdict |
