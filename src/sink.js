@@ -51,10 +51,10 @@ export class Sink {
         const [id, job] = [...this.pending.entries()].sort((a, b) => ord(b[1].p) - ord(a[1].p))[0];
         this.pending.delete(id);
         try {
-          const r = await this.fetch(this.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: job.json });
+          const r = await this.fetch(this.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: job.json, signal: AbortSignal.timeout(5000) });
           this.stats.lastStatus = r.status;
           if (r.ok) { this.sentJson.set(id, job.json); this.stats.sent++; }
-          else if (r.status >= 500 && job.tries < 5) this.retry(id, job);
+          else if ((r.status >= 500 || r.status === 429) && job.tries < 5) this.retry(id, job);
           else { this.stats.failed++; this.stats.lastError = `HTTP ${r.status} for ${id}: ${(await r.text()).slice(0, 200)}`; this.log(this.stats.lastError); }
         } catch (e) {
           this.stats.lastError = String(e.message || e);

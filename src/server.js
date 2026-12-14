@@ -27,7 +27,8 @@ export function createServer({ engine, zoneIndex, getStatus, port }) {
   };
 
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://x');
+    let url;
+    try { url = new URL(req.url, 'http://x'); } catch { return json(res, 400, { error: 'bad request' }); }
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       return fs.createReadStream(path.join(publicDir, 'index.html')).pipe(res);

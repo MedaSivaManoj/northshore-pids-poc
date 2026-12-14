@@ -18,7 +18,7 @@ I built the rules on those same seven nights, which held only two break-ins, so 
 
 **Risks**
 
-- **It can miss a careful intruder.** It recognises a break-in from three or more strong alarms in one zone. One who sets off only one or two may show only as "check", or not at all, especially in wind or rain, beside a guard, or among the monkeys (zones 14 to 17).
+- **It can miss a careful intruder.** It recognises a break-in from three strong alarms in one zone within about 90 seconds. Two very strong ones show as "check". A single alarm, or faint ones far apart, may be set aside, especially in wind or rain, beside a guard, or among the monkeys (zones 14 to 17).
 - **The camera check is unproven.** In my testing your cameras never arrived at the zone asked for. It works only against my own stand-in.
 - **Zones 9 to 13 have no usable camera.** Zone 9 has none, and camera 4 is pointing at the sky, so the app ignores it. The 7 December intruder was at zone 12.
 - **The east fence is undocumented.** I worked out its messages from what it sent. A change by that contractor could stop it being read.

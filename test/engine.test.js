@@ -235,3 +235,35 @@ test('a camera answer that arrives late is still judged against the alarms that 
   w.engine.applyCamera(inc.id, { id: 'C2', verdict: 'person', conf: 0.5 });
   assert.equal(inc.cause, 'person');
 });
+
+test('a slow climber (hard hits 25 s apart) is one intrusion with every alarm id', () => {
+  const w = world();
+  w.weather(0);
+  [78, 82, 80].forEach((l, i) => w.alarmA(10 + i * 25, 5, l));
+  assert.equal(w.all().length, 1);
+  assert.equal(w.all()[0].classification, 'intrusion');
+  assert.equal(toPayload(w.all()[0]).alarm_ids.length, 3);
+});
+
+test('two very hard hits are never set aside, even among the monkeys', () => {
+  const w = world();
+  w.weather(0);
+  w.alarmA(10, 15, 80);
+  w.alarmA(18, 15, 84);
+  assert.equal(w.all().length, 1);
+  assert.equal(w.all()[0].classification, 'operator_review');
+});
+
+test('weak noise mixed into a break-in does not water it down', () => {
+  const w = world();
+  w.weather(0);
+  [[10, 80], [12, 20], [17, 78], [20, 25], [24, 82]].forEach(([s, l]) => w.alarmA(s, 15, l));
+  assert.equal(w.all()[0].classification, 'intrusion');
+});
+
+test('monkeys as recorded (two pairs, 60-80) still do not make an intrusion', () => {
+  const w = world();
+  w.weather(0);
+  [[10, 62], [17, 76], [45, 64], [52, 66]].forEach(([s, l]) => w.alarmA(s, 16, l));
+  for (const inc of w.all()) assert.notEqual(inc.classification, 'intrusion');
+});

@@ -4,6 +4,7 @@
 //
 // Calibrated on the seven recorded nights (see README "How the rules were set"):
 //   real intruder  = a burst of 3+ alarms in one zone within ~40 s, level 70-90
+//                    (nothing else gave 2 alarms of 75+ in 60 s, or 3 of 70+ in 90 s)
 //   wind           = single alarms, level ~60-65, sea side, gusts above ~45 km/h
 //   rain           = many weak alarms (level <= ~35) everywhere
 //   monkeys        = 1-2 alarms of level 40-80 along the tree line (zones 14-17)
@@ -17,6 +18,11 @@ export const RULES = {
   BURST_WINDOW_S: 40,      // ...this many seconds
   BURST_STRONG_MEAN: 60,   // mean level for a strong burst (intruders averaged ~80)
   BURST_STRONG_MEAN_TREE: 70, // along the tree line monkeys come in pairs, so ask for more
+  HARD_LEVEL: 70,          // a slow climber: this many hard hits...
+  HARD_COUNT: 3,
+  HARD_WINDOW_S: 90,       // ...over a longer window is an intrusion too
+  PAIR_LEVEL: 75,          // two hits this hard are never set aside
+  PAIR_WINDOW_S: 60,
   WIND_GUST_KMH: 40,       // gusts above this count as "windy"
   WIND_AVG_KMH: 25,
   WIND_MAX_LEVEL: 70,      // single wind alarms stay at or below this level
@@ -36,6 +42,7 @@ const out = (classification, cause, why, extra = {}) => ({ classification, cause
  * f = {
  *   zone, protectedZone, seaFacing, treeLine,
  *   n, mean, max,            // alarms in this zone within BURST_WINDOW_S, their mean/max level
+ *   hardHits, pairHits,      // alarms >= HARD_LEVEL / PAIR_LEVEL within their longer windows
  *   windy, rainy, guardNear, night, hasCamera,
  *   cam: {verdict:'person'|'animal'|'vehicle'|'none'|'unknown', conf}
  * }
@@ -43,7 +50,11 @@ const out = (classification, cause, why, extra = {}) => ({ classification, cause
 export function decide(f) {
   const R = RULES;
   const burst = f.n >= R.BURST_COUNT;
-  const strong = burst && f.mean >= (f.treeLine ? R.BURST_STRONG_MEAN_TREE : R.BURST_STRONG_MEAN);
+  const strongBurst = burst && f.mean >= (f.treeLine ? R.BURST_STRONG_MEAN_TREE : R.BURST_STRONG_MEAN);
+  // Also strong: hard hits spread out, or mixed with weak noise that drags the mean down.
+  const strong = strongBurst || f.hardHits >= R.HARD_COUNT;
+  const hits = strongBurst ? f.n : f.hardHits;
+  const span = strongBurst ? R.BURST_WINDOW_S : R.HARD_WINDOW_S;
   const camPerson = f.cam.verdict === 'person' && f.cam.conf >= R.CAMERA_MIN_CONF;
   const camAnimal = f.cam.verdict === 'animal' && f.cam.conf >= R.CAMERA_MIN_CONF;
   const camVehicle = f.cam.verdict === 'vehicle' && f.cam.conf >= R.CAMERA_MIN_CONF;
@@ -54,17 +65,19 @@ export function decide(f) {
 
   if (strong) {
     // The alarms already say intrusion; even a faint sighting (dark, rain) names the cause.
-    if (f.cam.verdict === 'person') v = out('intrusion', 'person', `${f.n} strong alarms in one zone and the camera sees a person`);
-    else if (camAnimal) v = out('operator_review', 'animal', `${f.n} strong alarms, but the camera sees an animal. Please check`);
-    else if (f.guardNear) v = out('operator_review', 'patrol', `${f.n} strong alarms close to a guard's tag. Please check`);
-    else if (f.cam.verdict === 'none') v = out('intrusion', 'unknown', `${f.n} strong alarms in one zone. Nothing seen on camera, so possibly a cut or tampering`);
-    else v = out('intrusion', 'unknown', `${f.n} strong alarms in one zone within ${R.BURST_WINDOW_S} s, ${f.hasCamera ? 'no camera reading yet' : 'no camera here can be relied on'}`);
+    if (f.cam.verdict === 'person') v = out('intrusion', 'person', `${hits} strong alarms in one zone and the camera sees a person`);
+    else if (camAnimal) v = out('operator_review', 'animal', `${hits} strong alarms, but the camera sees an animal. Please check`);
+    else if (f.guardNear) v = out('operator_review', 'patrol', `${hits} strong alarms close to a guard's tag. Please check`);
+    else if (f.cam.verdict === 'none') v = out('intrusion', 'unknown', `${hits} strong alarms in one zone. Nothing seen on camera, so possibly a cut or tampering`);
+    else v = out('intrusion', 'unknown', `${hits} strong alarms in one zone within ${span} s, ${f.hasCamera ? 'no camera reading yet' : 'no camera here can be relied on'}`);
   } else if (intruderSeen) {
     v = out('intrusion', f.cam.verdict === 'person' ? 'person' : 'unknown', `Alarm, and the camera sees a ${f.cam.verdict} where nobody is allowed at night`);
   } else if (burst) {
     v = out('operator_review', f.rainy ? 'weather' : 'unknown', `${f.n} alarms in one zone within ${R.BURST_WINDOW_S} s, weaker than an intrusion`);
   } else if ((camPerson || camVehicle) && !f.guardNear) {
     v = out('operator_review', camPerson ? 'person' : 'unknown', `Alarm and the camera sees a ${f.cam.verdict}`);
+  } else if (f.pairHits >= 2) {
+    v = out('operator_review', f.guardNear ? 'patrol' : 'unknown', `${f.pairHits} very strong alarms in one zone within ${R.PAIR_WINDOW_S} s. Monkeys and wind have not done that here. Please check`);
   } else if (f.windy && f.max <= R.WIND_MAX_LEVEL) {
     v = out('nuisance', 'weather', 'Wind: single alarm at a level typical of gusts');
   } else if (f.rainy && f.max <= R.RAIN_MAX_LEVEL) {

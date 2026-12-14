@@ -15,6 +15,8 @@ const FAULT_CONFIRM = 2;          // consecutive bad heartbeats before we call a
 const RECHECK_OFF_ZONE_MS = 60 * S; // look again at a switched-off zone this often
 const CTRL_SILENT_MS = 45 * S;    // a controller silent this long (while the stream is alive) is down
 
+const RECENT_MS = Math.max(RULES.BURST_WINDOW_S, RULES.HARD_WINDOW_S, RULES.PAIR_WINDOW_S) * S;
+
 const STAFF_TAG = /^(G|S)-\d+/i;
 
 export class Engine extends EventEmitter {
@@ -27,7 +29,7 @@ export class Engine extends EventEmitter {
     this.seq = 0;
     this.incidents = new Map();
     this.openByZone = new Map();     // zone -> open alarm incident
-    this.recent = new Map();         // zone -> [{t, level}] (for the burst window)
+    this.recent = new Map();         // zone -> [{t, level}] (for the burst windows)
     this.guards = new Map();         // tag -> {zone, t}
     this.weather = null;
     this.zoneHealth = new Map();     // zone -> {state, bad, faultIncident}
@@ -127,11 +129,10 @@ export class Engine extends EventEmitter {
     this.stats.alarms++;
     const list = this.recent.get(a.zone) || [];
     list.push({ t: a.t, level: a.level });
-    this.recent.set(a.zone, list.filter((x) => a.t - x.t <= RULES.BURST_WINDOW_S * S));
+    this.recent.set(a.zone, list.filter((x) => a.t - x.t <= RECENT_MS));
 
     let inc = this.openByZone.get(a.zone);
-    const gap = inc && inc.aggregate ? AGG_GAP_MS : GAP_MS;
-    if (!inc || a.t - inc.lastAlarmT > gap) {
+    if (!inc || a.t - inc.lastAlarmT > gapFor(inc, a.level)) {
       inc = this.newIncident({ t: a.t, kind: 'alarm' });
       inc.zones = [a.zone];
       inc.alarms = [];
@@ -156,6 +157,10 @@ export class Engine extends EventEmitter {
     let win = (this.recent.get(zone) || []).filter(inWindow);
     if (!win.length) win = inc.alarms.filter(inWindow);
     const levels = win.map((x) => x.level);
+    // Hard hits are counted over longer windows than the burst.
+    let longer = (this.recent.get(zone) || []).filter((x) => x.t <= at);
+    if (!longer.some((x) => x.t === at)) longer = inc.alarms;
+    const hitsOver = (level, windowS) => longer.filter((x) => x.level >= level && x.t <= at && at - x.t <= windowS * S).length;
     const wx = this.weather && this.now - this.weather.t <= WX_FRESH_MS ? this.weather : null;
     return {
       zone,
@@ -167,6 +172,8 @@ export class Engine extends EventEmitter {
       n: levels.length,
       mean: levels.length ? levels.reduce((s, x) => s + x, 0) / levels.length : 0,
       max: levels.length ? Math.max(...levels) : 0,
+      hardHits: hitsOver(RULES.HARD_LEVEL, RULES.HARD_WINDOW_S),
+      pairHits: hitsOver(RULES.PAIR_LEVEL, RULES.PAIR_WINDOW_S),
       windy: !!wx && (wx.gust >= RULES.WIND_GUST_KMH || wx.wind >= RULES.WIND_AVG_KMH),
       rainy: !!wx && wx.rain >= RULES.RAIN_MM_H,
       guardNear: this.guardNear(zone, at),
@@ -205,7 +212,7 @@ export class Engine extends EventEmitter {
   // A break-in that starts inside a folded-up list of weather alarms becomes its
   // own incident, so it is not reported with a ten-minute-old opening time.
   splitBurst(old) {
-    const isOld = (a) => old.lastAlarmT - a.t > RULES.BURST_WINDOW_S * S;
+    const isOld = (a) => old.lastAlarmT - a.t > (a.level >= RULES.HARD_LEVEL ? RULES.HARD_WINDOW_S : RULES.BURST_WINDOW_S) * S;
     const older = old.alarms.filter(isOld);
     if (!older.length) return false;
     const burst = old.alarms.filter((a) => !isOld(a));
@@ -286,8 +293,7 @@ export class Engine extends EventEmitter {
   tick() {
     const t = this.now;
     for (const [zone, inc] of this.openByZone) {
-      const gap = inc.aggregate ? AGG_GAP_MS : GAP_MS;
-      if (t - inc.lastAlarmT > gap) this.openByZone.delete(zone);
+      if (t - inc.lastAlarmT > gapFor(inc, RULES.HARD_LEVEL)) this.openByZone.delete(zone);
     }
     for (const inc of this.incidents.values()) {
       if (!inc.resolved && inc.classification !== 'sensor_fault' && inc.classification !== 'intrusion' && t - inc.updated > RESOLVE_MS) inc.resolved = true;
@@ -332,6 +338,14 @@ export class Engine extends EventEmitter {
       .sort((a, b) => b.updated - a.updated);
     return { now: this.now, counts, visible: visible.map(publicIncident), tankLog: tankLog.map(publicIncident), zones, guards, stats: this.stats };
   }
+}
+
+// How long after its last alarm an incident still takes a new one of this level.
+// Hard hits are tied together over a longer gap, so a slow climber is one incident.
+function gapFor(inc, level) {
+  if (inc.aggregate) return AGG_GAP_MS;
+  const hard = level >= RULES.HARD_LEVEL && inc.alarms.some((x) => x.level >= RULES.HARD_LEVEL);
+  return hard ? RULES.HARD_WINDOW_S * S : GAP_MS;
 }
 
 const RANK = { nuisance: 0, operator_review: 1, sensor_fault: 2, intrusion: 3 };

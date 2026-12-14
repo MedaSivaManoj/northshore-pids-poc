@@ -34,6 +34,7 @@ Without Docker: `node src/index.js` with the same variables.
 ```sh
 npm test                                            # scenarios + the seven recorded nights
 npm run replay -- test/fixtures/history.jsonl.gz    # score report (--verbose lists every item)
+node tools/stress.js                                # plant made-up intruders in every zone
 node tools/demo.js                                  # the screen, replaying the night-6 break-in
 ```
 
@@ -62,6 +63,8 @@ SANDBOX_URL=http://localhost:7000 INCIDENT_SINK_URL=http://localhost:7000/sink/i
 ### The rules, in words
 
 1. **Three or more strong alarms in one zone within 40 s: intrusion** (higher bar along the tree line).
+   Three hard hits (70+) within 90 s count too, so a slow climber, or weak noise mixed in, does
+   not hide a break-in. Two hits of 75+ within 60 s are never set aside.
 2. Camera: a person confirms it (cause person). "Nothing" keeps it an intrusion, cause unknown.
    A person on camera with any alarm and no guard nearby is shown for checking.
 3. Single alarms explained by wind, rain, a guard next to the zone, tree-line monkeys or
@@ -93,6 +96,11 @@ From the seven recorded nights and the guard register. Things the documents do n
 
 **Limit:** the history contains only two real intrusions, so the thresholds are fitted to very
 little evidence. See `NOTE_TO_CLIENT.md`.
+
+To probe that limit, `tools/stress.js` plants six kinds of made-up intruder in all 32 zones at
+eight times of each night (10,752 runs). None is set aside. Those with three strong hits are
+mostly raised as intrusion; faint ones, and those with only two hits, as `operator_review`.
+One single alarm is not tested: on this fence it cannot be told from wind or monkeys.
 
 ### What has not been verified
 

@@ -146,6 +146,10 @@ function drawSite() {
   $('map').innerHTML = s;
 }
 
+// Only touch the page when something changed: redrawing twice a second would lose
+// clicks on "Dealt with" and the operator's scroll position.
+function setHtml(el, html) { if (el.shown !== html) { el.innerHTML = html; el.shown = html; } }
+
 function render(st) {
   $('clock').textContent = clockTime(st.now);
   const up = st.status.connected;
@@ -155,23 +159,26 @@ function render(st) {
   const act = st.visible.filter((i) => !i.forced || i.classification === 'intrusion');
   const onCards = new Set(act.map((i) => i.id));
   const log = st.tankLog.filter((i) => !onCards.has(i.id));
-  $('act').innerHTML = act.length ? act.map((i) => card(i, st.guards)).join('') : '<div class="calm">Nothing needs you right now.</div>';
-  $('log').innerHTML = log.length
+  setHtml($('act'), act.length ? act.map((i) => card(i, st.guards)).join('') : '<div class="calm">Nothing needs you right now.</div>');
+  setHtml($('log'), log.length
     ? log.map((i) => `<div>${clockTime(i.updated)} &middot; zone ${zoneNo(i.zones[0])} &middot; ${i.alarms} alarm${i.alarms === 1 ? '' : 's'} &middot; ${esc(i.why.replace(/\. Shown because.*$/, ''))}</div>`).join('')
-    : '<div>No alarms in this stretch.</div>';
+    : '<div>No alarms in this stretch.</div>');
   $('counts').textContent = `Set aside as noise, weather, animals or our own guards: ${st.counts.nuisance}. Green = quiet, amber = check, red = break-in, dashed blue = sensor fault, dashed grey = switched off for maintenance.`;
 
-  for (const i of st.visible) if (i.classification === 'intrusion' && !seenIntrusions.has(i.id)) { seenIntrusions.add(i.id); beep(4); }
+  // Beep for each new break-in, and again if one comes back after "Dealt with".
+  const live = st.visible.filter((i) => i.classification === 'intrusion').map((i) => i.id);
+  if (live.some((id) => !seenIntrusions.has(id))) beep(4);
+  seenIntrusions = new Set(live);
 
   if (!project) return;
   for (const [z, v] of Object.entries(st.zones)) { const el = document.getElementById(z); if (el) el.setAttribute('class', `z ${v.state}`); }
   const g = document.getElementById('guards');
-  g.innerHTML = st.guards.map((gd) => {
+  setHtml(g, st.guards.map((gd) => {
     const z = site.zones.find((x) => x.name === gd.zone);
     const [a, b] = z.coords.map(project);
     const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
     return `<circle cx="${x}" cy="${y}" r="9" fill="#fff"/><text x="${x}" y="${y + 4}" style="fill:#000;font-size:10px">${esc(gd.tag.replace('-0', ''))}</text>`;
-  }).join('');
+  }).join(''));
 }
 
 $('act').addEventListener('click', (e) => {
