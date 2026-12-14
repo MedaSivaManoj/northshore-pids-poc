@@ -216,6 +216,8 @@ export class Engine extends EventEmitter {
     inc.camAsked = true;
     // Never replace something the camera did see with "no reading".
     if (reading.verdict === 'unknown' && inc.cam && inc.cam.verdict !== 'unknown') return;
+    // Once a person has been seen, a later empty view does not erase that: people move.
+    if (inc.cam?.verdict === 'person' && reading.verdict !== 'person') return;
     inc.cam = reading;
     if (inc.kind === 'alarm') this.evaluate(inc);
   }
@@ -236,8 +238,8 @@ export class Engine extends EventEmitter {
     inc.version = (inc.version || 0) + 1;
     this.emit('incident', inc, { changed });
     if (inc.classification === 'sensor_fault' || !inc.wantsCamera) return;
-    // Ask once; ask again when it turns into an intrusion and we still have no picture.
-    const escalated = inc.classification === 'intrusion' && !inc.askedAsIntrusion && (!inc.cam || inc.cam.verdict === 'unknown');
+    // Ask once; ask again when it turns into an intrusion and no person has been seen yet.
+    const escalated = inc.classification === 'intrusion' && !inc.askedAsIntrusion && inc.cam?.verdict !== 'person';
     if (!inc.camAsked || escalated) {
       inc.camAsked = true;
       if (inc.classification === 'intrusion') inc.askedAsIntrusion = true;

@@ -166,3 +166,14 @@ test('a new alarm brings an acknowledged item back to the screen', () => {
   w.alarmA(17, 5, 84);
   assert.equal(w.engine.snapshot().visible.length, 1);
 });
+
+test('a person seen on camera is not erased by a later empty view', () => {
+  const w = world();
+  w.weather(0);
+  burst(w, w.alarmA, 5, [78, 84, 80]);
+  const [inc] = w.all();
+  w.engine.applyCamera(inc.id, { id: 'C2', verdict: 'person', conf: 0.8 });
+  w.engine.applyCamera(inc.id, { id: 'C2', verdict: 'none', conf: 0.05 });
+  assert.equal(inc.cause, 'person');
+  assert.equal(toPayload(inc).camera.label, 'person');
+});

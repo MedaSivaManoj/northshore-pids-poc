@@ -47,7 +47,8 @@ export function decide(f) {
   let v;
 
   if (strong) {
-    if (camPerson) v = out('intrusion', 'person', `${f.n} strong alarms in one zone and the camera sees a person`);
+    // The alarms already say intrusion; even a faint sighting (dark, rain) names the cause.
+    if (f.cam.verdict === 'person') v = out('intrusion', 'person', `${f.n} strong alarms in one zone and the camera sees a person`);
     else if (camAnimal) v = out('operator_review', 'animal', `${f.n} strong alarms, but the camera sees an animal. Please check`);
     else if (f.guardNear) v = out('operator_review', 'patrol', `${f.n} strong alarms close to a guard's tag. Please check`);
     else if (f.cam.verdict === 'none') v = out('intrusion', 'unknown', `${f.n} strong alarms in one zone. Nothing seen on camera, so possibly a cut or tampering`);
